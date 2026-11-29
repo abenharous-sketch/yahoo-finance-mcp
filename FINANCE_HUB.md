@@ -121,3 +121,24 @@ puis backteste les paramètres recommandés avec un stop à 8 % et une vol cible
 
 Les signaux sont calculés à la clôture et appliqués à la barre suivante (pas de look-ahead,
 vérifié par test). Ceci est un outil de recherche, pas un conseil en investissement.
+
+## Labo Desk : le labo sur ordinateur
+
+```powershell
+cd C:\Users\abenh\yahoo-finance-mcp
+uv sync --extra openbb
+uv run --extra openbb labo-desk      # http://127.0.0.1:8800, s'ouvre tout seul
+```
+
+Ou double-clic sur `scripts\Labo-Desk.bat` (un raccourci sur le Bureau marche aussi).
+
+| Onglet | Contenu | Sources |
+|---|---|---|
+| Fiche action | cours + moyennes 50/200 j, valorisation, qualité, croissance, consensus et objectifs, révisions de BPA (à la Zacks), résultats vs attentes, changements d'avis des banques, finances annuelles et trimestrielles, options (volatilité implicite, mouvement attendu, put/call, max pain), vente à découvert, dirigeants et institutions, actualités | Yahoo (yfinance) |
+| | dépôts SEC, formulaires 4, fails-to-deliver (et segments avec OpenBB 5) | OpenBB → SEC |
+| | comité de 7 profils (Buffett, Graham, Lynch, Fisher, Druckenmiller, Burry, analystes) + gestionnaire de risque | règles inspirées d'ai-hedge-fund / TradingAgents |
+| Labo | Goulot + Momentum mensuel (mêmes règles que l'artefact Labo trading), ordres du mois, Monte Carlo 12 mois, corrélations, walk-forward sur 72 réglages, comparaison des univers | Yahoo ; méthode freqtrade (hyperopt validé hors échantillon) |
+| Marchés | indices, secteurs, taux, VIX, devises, matières premières, crypto, contexte de marché ; taux Fed, inflation, chômage, indicateur avancé OCDE | Yahoo ; OpenBB (Fed, OCDE) |
+| Screener | classement multi-facteurs en rangs percentiles, poids réglables | méthode qlib |
+
+Tout tourne en local, sans clé API. Port modifiable avec `LABO_DESK_PORT`.

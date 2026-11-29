@@ -30,6 +30,7 @@ dev = [
 [project.scripts]
 yahoo-finance-mcp = "server:main"
 finance-hub-dashboard = "finance_hub.dashboard.app:main"
+labo-desk = "finance_hub.desk.app:main"
 
 [project.optional-dependencies]
 openbb = ["openbb>=4.4"]
