@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Hub</title>
+<script src="/static/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--line:#2a313c;--text:#e6edf3;--muted:#8b949e;--accent:#4f8cff;--pos:#2ea043;--neg:#f85149;--warn:#d29922}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f6f8fa;--panel:#fff;--line:#d0d7de;--text:#1f2328;--muted:#59636e;--accent:#0969da;--pos:#1a7f37;--neg:#cf222e;--warn:#9a6700}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:1px solid transparent;color:var(--muted);padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{color:var(--text);border-color:var(--line);background:var(--panel)}
+main{padding:16px;max-width:1300px;margin:0 auto}
+section{display:none}section.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+input,select,textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;min-width:0}
+textarea{font-family:ui-monospace,monospace;font-size:12px}
+button.go{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:600}
+button.alt{background:none;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.kpi{border:1px solid var(--line);border-radius:6px;padding:8px}
+.kpi b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:11px;color:var(--muted)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500;font-size:12px}
+.scroll{overflow-x:auto}
+.chart{position:relative;height:320px}.chart.sm{height:160px}
+.muted{color:var(--muted);font-size:12px}
+.err{color:var(--neg);white-space:pre-wrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
+h2{font-size:15px;margin:0 0 10px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Finance Hub</h1>
+  <nav id="tabs">
+    <button data-t="market" class="on">Marché</button>
+    <button data-t="strategy">Stratégie &amp; calibration</button>
+    <button data-t="universe">Univers / facteurs</button>
+    <button data-t="crypto">Crypto (ccxt)</button>
+    <button data-t="openbb">OpenBB</button>
+    <button data-t="catalog">Outils GitHub 25k+</button>
+  </nav>
+</header>
+<main>
+
+<div class="card row" id="global">
+  <label>Symbole<input id="sym" value="SPY" size="12"></label>
+  <label>Source<select id="src"><option value="yahoo">Yahoo (actions, ETF, BTC-USD…)</option><option value="crypto">Crypto exchange (ccxt)</option><option value="openbb">OpenBB</option></select></label>
+  <label>Exchange (ccxt)<input id="exch" value="binance" size="9"></label>
+  <label>Période<select id="per"><option>1y</option><option>2y</option><option selected>5y</option><option>10y</option></select></label>
+  <label>Intervalle<select id="itv"><option selected>1d</option><option>1wk</option><option>1h</option></select></label>
+  <span class="muted">Crypto via ccxt : symbole au format <code>BTC/USDT</code></span>
+</div>
+
+<section id="market" class="on">
+  <div class="card"><div class="row"><button class="go" onclick="loadMarket()">Charger</button></div></div>
+  <div class="card"><div class="grid" id="snap"></div></div>
+  <div class="card"><div class="chart"><canvas id="cPrice"></canvas></div><div class="chart sm"><canvas id="cRsi"></canvas></div></div>
+</section>
+
+<section id="strategy">
+  <div class="card">
+    <div class="row">
+      <label>Stratégie<select id="strat"></select></label>
+      <label style="flex:1;min-width:220px">Paramètres (JSON)<input id="params"></label>
+      <label>Objectif<select id="obj"><option>sharpe</option><option>sortino</option><option>calmar</option><option>cagr</option><option>total_return</option></select></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label>Frais (bps)<input id="fee" value="10" size="4"></label>
+      <label>Slippage (bps)<input id="slip" value="5" size="4"></label>
+      <label>Stop-loss (ex 0.08)<input id="sl" size="5"></label>
+      <label>Take-profit<input id="tp" size="5"></label>
+      <label>Vol target (ex 0.15)<input id="vt" size="5"></label>
+      <label>Folds WF<input id="folds" value="5" size="3"></label>
+    </div>
+    <label style="margin-top:8px">Grille de calibration (JSON, vide = défaut)<textarea id="grid" rows="2"></textarea></label>
+    <div class="row" style="margin-top:10px">
+      <button class="go" onclick="runBacktest()">Backtest</button>
+      <button class="alt" onclick="runOptimize()">Optimiser (grid search)</button>
+      <button class="alt" onclick="runWF()">Walk-forward (robustesse)</button>
+      <button class="alt" onclick="runCompare()">Comparer toutes les stratégies</button>
+    </div>
+    <p class="muted">Méthode conseillée : Comparer → Optimiser → Walk-forward (ne garder que « robust ») → Backtest avec les paramètres recommandés + stops / vol target.</p>
+  </div>
+  <div id="stratOut"></div>
+</section>
+
+<section id="universe">
+  <div class="card">
+    <label>Symboles (séparés par des virgules)<textarea id="univ" rows="2">AAPL,MSFT,NVDA,AMZN,GOOGL,META,TSLA,SPY,QQQ,GLD,TLT,BTC-USD,ETH-USD</textarea></label>
+    <div class="row" style="margin-top:8px"><button class="go" onclick="runRank()">Classer (multi-facteurs)</button><button class="alt" onclick="runCorr()">Corrélations</button></div>
+  </div>
+  <div id="univOut"></div>
+</section>
+
+<section id="crypto">
+  <div class="card row">
+    <label>Paire<input id="pair" value="BTC/USDT" size="10"></label>
+    <button class="go" onclick="runCrypto()">Ticker + carnet d'ordres</button>
+  </div>
+  <div id="cryptoOut"></div>
+</section>
+
+<section id="openbb">
+  <div class="card">
+    <div class="row">
+      <label style="flex:1">Route OpenBB<input id="obbRoute" value="equity.fundamental.metrics"></label>
+      <label style="flex:2">Paramètres JSON<input id="obbParams" value='{"symbol":"AAPL","provider":"yfinance"}'></label>
+      <button class="go" onclick="runOBB()">Exécuter</button>
+    </div>
+    <p class="muted">Nécessite <code>uv sync --extra openbb</code>. Exemples : economy.cpi, equity.estimates.consensus, derivatives.options.chains, news.company.</p>
+  </div>
+  <div id="obbOut"></div>
+</section>
+
+<section id="catalog"><div class="card scroll" id="catOut">Chargement…</div></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let strategies = [], charts = {};
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button,section').forEach(e => e.classList.remove('on'));
+  b.classList.add('on'); $(b.dataset.t).classList.add('on');
+  $('global').style.display = ['catalog','openbb','crypto'].includes(b.dataset.t) ? (b.dataset.t==='crypto'?'flex':'none') : 'flex';
+});
+const base = () => ({symbol:$('sym').value, source:$('src').value, exchange:$('exch').value, period:$('per').value, interval:$('itv').value});
+async function api(path, params, post) {
+  const opt = post ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(params)} : {};
+  const url = post ? path : path + '?' + new URLSearchParams(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null));
+  const r = await fetch(url, opt); const j = await r.json();
+  if (j && j.error) throw new Error(j.error); return j;
+}
+const pct = v => v==null ? '–' : (v*100).toFixed(1)+'%';
+const num = (v,d=2) => v==null ? '–' : Number(v).toFixed(d);
+const cls = v => v==null ? '' : v>=0 ? 'pos' : 'neg';
+const busy = (el, msg='Calcul en cours…') => el.innerHTML = `<div class="card muted">${msg}</div>`;
+const fail = (el, e) => el.innerHTML = `<div class="card err">${e.message}</div>`;
+
+function line(id, labels, sets, opts={}) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), {type:'line', data:{labels, datasets:sets.map(s=>({pointRadius:0, borderWidth:1.6, tension:0, ...s}))},
+    options:{responsive:true, maintainAspectRatio:false, animation:false, interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{color:css('--muted'), boxWidth:12}}},
+      scales:{x:{ticks:{color:css('--muted'), maxTicksLimit:8}, grid:{color:css('--line')}}, y:{ticks:{color:css('--muted')}, grid:{color:css('--line')}, ...(opts.y||{})}}}});
+}
+function kpis(m, extra={}) {
+  const items = [['Rendement total',pct(m.total_return),cls(m.total_return)],['CAGR',pct(m.cagr),cls(m.cagr)],['Sharpe',num(m.sharpe),cls(m.sharpe)],
+    ['Sortino',num(m.sortino),cls(m.sortino)],['Max drawdown',pct(m.max_drawdown),'neg'],['Calmar',num(m.calmar),''],['Volatilité',pct(m.volatility),'']];
+  if (m.trades!=null) items.push(['Trades',m.trades,''],['Win rate',pct(m.win_rate),''],['Trade moyen',pct(m.avg_trade),cls(m.avg_trade)],['Profit factor',num(m.profit_factor),''],['Exposition',pct(m.exposure),'']);
+  Object.entries(extra).forEach(([k,v])=>items.push([k,v,'']));
+  return `<div class="grid">${items.map(([k,v,c])=>`<div class="kpi"><span>${k}</span><b class="${c}">${v}</b></div>`).join('')}</div>`;
+}
+function table(rows, cols) {
+  if (!rows || !rows.length) return '<p class="muted">Aucun résultat.</p>';
+  cols = cols || Object.keys(rows[0]);
+  const fmt = (k,v) => v==null?'–': typeof v==='object'?JSON.stringify(v): typeof v==='number'? (Number.isInteger(v)&&!/return|mom|cagr/.test(k)? v : /return|cagr|drawdown|vol|rate|mom|exposure|avg_trade|dd/.test(k)? pct(v): num(v,3)) : v;
+  return `<div class="scroll"><table><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(c=>`<td class="${typeof r[c]==='number'&&/return|sharpe|mom|score|cagr/.test(c)?cls(r[c]):''}">${fmt(c,r[c])}</td>`).join('')}</tr>`).join('')}</table></div>`;
+}
+
+async function loadMarket() {
+  $('snap').innerHTML = '<span class="muted">Chargement…</span>';
+  try {
+    const h = await api('/api/history', base());
+    const s = h.snapshot;
+    $('snap').innerHTML = [['Clôture',num(s.close)],['Tendance',s.trend==='up'?'▲ haussière':'▼ baissière'],['RSI 14',num(s.rsi14,1)],['SMA 50',num(s.sma50)],['SMA 200',num(s.sma200)],
+      ['MACD',num(s.macd,3)],['Signal MACD',num(s.macd_signal,3)],['ATR %',num(s.atr14_pct)+'%'],['Dist. plus haut 52s',num(s.dist_52w_high_pct,1)+'%'],['Date',s.date]]
+      .map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${v}</b></div>`).join('');
+    line('cPrice', h.close.dates, [{label:h.symbol, data:h.close.values, borderColor:css('--accent')},
+      {label:'SMA 50', data:h.sma50.values, borderColor:css('--warn')},{label:'SMA 200', data:h.sma200.values, borderColor:css('--muted')}]);
+    line('cRsi', h.rsi.dates, [{label:'RSI 14', data:h.rsi.values, borderColor:css('--accent')}], {y:{min:0,max:100}});
+  } catch(e) { $('snap').innerHTML = `<span class="err">${e.message}</span>`; }
+}
+
+function stratParams() {
+  return {...base(), strategy:$('strat').value, params:$('params').value, grid:$('grid').value, objective:$('obj').value,
+    fee_bps:$('fee').value, slippage_bps:$('slip').value, stop_loss:$('sl').value, take_profit:$('tp').value, vol_target:$('vt').value, folds:$('folds').value};
+}
+async function runBacktest() {
+  const o = $('stratOut'); busy(o);
+  try {
+    const p = stratParams(); delete p.grid; delete p.objective; delete p.folds;
+    const r = await api('/api/backtest', p, true); const mc = r.monte_carlo || {};
+    o.innerHTML = `<div class="card"><h2>${r.strategy} ${JSON.stringify(r.params)} — ${r.symbol} (${r.start} → ${r.end})</h2>${kpis(r.metrics)}
+      <p class="muted">Buy &amp; hold : rendement ${pct(r.benchmark.total_return)}, Sharpe ${num(r.benchmark.sharpe)}, max DD ${pct(r.benchmark.max_drawdown)}</p>
+      <div class="chart"><canvas id="cEq"></canvas></div></div>
+      <div class="card"><h2>Monte Carlo (${mc.runs||0} tirages des trades)</h2>${mc.runs?`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
+      <div class="kpi"><span>Rendement p5 / p50 / p95</span><b>${pct(mc.final_return.p5)} / ${pct(mc.final_return.p50)} / ${pct(mc.final_return.p95)}</b></div>
+      <div class="kpi"><span>Max DD p5 / p50</span><b class="neg">${pct(mc.max_drawdown.p5)} / ${pct(mc.max_drawdown.p50)}</b></div>
+      <div class="kpi"><span>Probabilité de perte</span><b>${pct(mc.prob_loss)}</b></div></div>`:'<p class="muted">Pas de trades.</p>'}</div>`;
+    line('cEq', r.equity.dates, [{label:'Stratégie', data:r.equity.values, borderColor:css('--accent')},{label:'Buy & hold', data:r.benchmark_equity.values, borderColor:css('--muted')}]);
+  } catch(e) { fail(o,e); }
+}
+async function runOptimize() {
+  const o = $('stratOut'); busy(o);
+  try {
+    const r = await api('/api/optimize', stratParams(), true);
+    o.innerHTML = `<div class="card"><h2>Grid search ${r.strategy} — ${r.valid}/${r.tested} combinaisons valides, objectif ${r.objective}</h2>
+      ${r.best?`<button class="alt" onclick='$("params").value=${JSON.stringify(JSON.stringify(r.best.params))};runBacktest()'>Backtester le meilleur ${JSON.stringify(r.best.params)}</button>`:''}
+      ${table(r.top,['params','sharpe','sortino','cagr','total_return','max_drawdown','calmar','trades','win_rate','exposure'])}
+      <p class="warn">⚠️ Résultats in-sample : à valider avec le walk-forward.</p></div>`;
+  } catch(e) { fail(o,e); }
+}
+async function runWF() {
+  const o = $('stratOut'); busy(o, 'Walk-forward en cours (optimisation sur chaque fenêtre)…');
+  try {
+    const r = await api('/api/walkforward', stratParams(), true);
+    const robust = r.verdict === 'robust';
+    o.innerHTML = `<div class="card"><h2>Walk-forward ${r.strategy} — ${r.symbol} <span class="badge ${robust?'pos':'neg'}">${r.verdict}</span></h2>
+      ${kpis(r.oos_metrics, {'Efficacité WF (OOS/IS)': num(r.walk_forward_efficiency), 'Stabilité params': num(r.param_stability)})}
+      <p class="muted">Benchmark sur les mêmes périodes OOS : rendement ${pct(r.oos_benchmark.total_return)}, Sharpe ${num(r.oos_benchmark.sharpe)}.
+      Paramètres recommandés : <b>${JSON.stringify(r.recommended_params)}</b>
+      <button class="alt" onclick='$("params").value=${JSON.stringify(JSON.stringify(r.recommended_params))};runBacktest()'>Backtester</button></p>
+      <div class="chart"><canvas id="cWF"></canvas></div>
+      ${table(r.windows.map(w=>({fold:w.fold, train:w.train.join(' → '), test:w.test.join(' → '), params:w.params, in_sample:w.in_sample, out_of_sample:w.out_of_sample, oos_return:w.oos_return})))}</div>`;
+    line('cWF', r.oos_equity.dates, [{label:'Equity hors-échantillon', data:r.oos_equity.values, borderColor:css('--accent')}]);
+  } catch(e) { fail(o,e); }
+}
+async function runCompare() {
+  const o = $('stratOut'); busy(o);
+  try {
+    const p = stratParams();
+    const r = await api('/api/compare', {...base(), objective:p.objective, fee_bps:p.fee_bps, slippage_bps:p.slippage_bps});
+    o.innerHTML = `<div class="card"><h2>Classement des stratégies optimisées — ${r.symbol} (${r.objective})</h2>
+      ${table(r.ranking,['strategy','params','sharpe','sortino','cagr','total_return','max_drawdown','calmar','trades','win_rate','exposure'])}</div>`;
+  } catch(e) { fail(o,e); }
+}
+async function runRank() {
+  const o = $('univOut'); busy(o);
+  try {
+    const r = await api('/api/rank', {symbols:$('univ').value, source:$('src').value, period:'2y', exchange:$('exch').value});
+    o.innerHTML = `<div class="card"><h2>Classement multi-facteurs (style qlib)</h2>${table(r.ranking,['symbol','rank','score','close','mom_1m','mom_3m','mom_6m','mom_12_1','sharpe_1y','vol_1y','max_dd_1y','rsi14','above_sma200'])}
+      <p class="muted">Poids : ${JSON.stringify(r.weights)}</p>${Object.keys(r.errors).length?`<p class="err">${JSON.stringify(r.errors)}</p>`:''}</div>`;
+  } catch(e) { fail(o,e); }
+}
+async function runCorr() {
+  const o = $('univOut'); busy(o);
+  try {
+    const c = await api('/api/correlation', {symbols:$('univ').value, source:$('src').value, exchange:$('exch').value});
+    const k = Object.keys(c);
+    const bg = v => { const a = Math.abs(v); return v>=0 ? `rgba(248,81,73,${a*0.6})` : `rgba(46,160,67,${a*0.6})`; };
+    o.innerHTML = `<div class="card scroll"><h2>Corrélations (1 an, rendements journaliers)</h2><table><tr><th></th>${k.map(x=>`<th>${x}</th>`).join('')}</tr>
+      ${k.map(a=>`<tr><td>${a}</td>${k.map(b=>`<td style="background:${bg(c[a][b])}">${num(c[a][b])}</td>`).join('')}</tr>`).join('')}</table>
+      <p class="muted">Rouge = forte corrélation (peu de diversification), vert = corrélation négative.</p></div>`;
+  } catch(e) { fail(o,e); }
+}
+async function runCrypto() {
+  const o = $('cryptoOut'); busy(o);
+  try {
+    const [t, b] = await Promise.all([api('/api/crypto/ticker', {symbol:$('pair').value, exchange:$('exch').value}), api('/api/crypto/orderbook', {symbol:$('pair').value, exchange:$('exch').value, depth:15})]);
+    o.innerHTML = `<div class="card"><h2>${t.symbol} sur ${$('exch').value}</h2><div class="grid">${Object.entries(t).map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${v??'–'}</b></div>`).join('')}</div></div>
+      <div class="card"><h2>Carnet d'ordres — spread ${num(b.spread,4)} · profondeur bid ${num(b.bid_depth)} / ask ${num(b.ask_depth)}</h2>
+      <div class="row" style="align-items:start"><div style="flex:1">${table(b.bids.map(x=>({bid:x[0], qty:x[1]})))}</div><div style="flex:1">${table(b.asks.map(x=>({ask:x[0], qty:x[1]})))}</div></div></div>`;
+  } catch(e) { fail(o,e); }
+}
+async function runOBB() {
+  const o = $('obbOut'); busy(o);
+  try {
+    const r = await api('/api/openbb', {route:$('obbRoute').value, params:$('obbParams').value}, true);
+    o.innerHTML = `<div class="card">${Array.isArray(r) ? table(r) : `<pre>${JSON.stringify(r,null,2)}</pre>`}</div>`;
+  } catch(e) { fail(o,e); }
+}
+async function init() {
+  strategies = await api('/api/strategies');
+  $('strat').innerHTML = strategies.map(s=>`<option value="${s.name}">${s.name} — ${s.description}</option>`).join('');
+  const setDefaults = () => { const s = strategies.find(x=>x.name===$('strat').value); const p = {}; Object.entries(s.default_grid).forEach(([k,v])=>p[k]=v[Math.floor(v.length/2)]); $('params').value = JSON.stringify(p); $('grid').placeholder = JSON.stringify(s.default_grid); };
+  $('strat').onchange = setDefaults; $('strat').value = 'sma_cross'; setDefaults();
+  const cat = await api('/api/catalog');
+  $('catOut').innerHTML = `<h2>Projets finance GitHub &gt; 25k ⭐ connectés au hub</h2>` + table(cat.map(c=>({projet:`<a href="${c.url}" target="_blank">${c.repo}</a>`, '⭐':c.stars.toLocaleString('fr-FR'), catégorie:c.category, intégration:c.integration, installé:c.installed?'✅':'—', rôle:c.what})))
+    + `<p class="muted">native = utilisé directement · optional = activable via <code>uv sync --extra …</code> · inspired = méthode réimplémentée ici · external = cloner avec <code>scripts/clone_finance_repos.sh</code></p>`;
+  loadMarket();
+}
+init();
+</script>
+</body>
+</html>

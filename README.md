@@ -8,6 +8,10 @@ This is a Model Context Protocol (MCP) server that provides comprehensive financ
 
 ![GitHub last commit](https://img.shields.io/github/last-commit/modesty/pdf2json?color=olive)
 
+## Finance Hub
+
+This fork adds **Finance Hub**: strategy backtesting & calibration (grid search, walk-forward, Monte Carlo), multi-factor ranking, crypto data from 100+ exchanges (ccxt), OpenBB passthrough, a catalog of GitHub finance projects with >25k stars, and a web dashboard (`uv run finance-hub-dashboard`). See [FINANCE_HUB.md](FINANCE_HUB.md) (in French).
+
 ## Demo
 
 ![MCP Demo](assets/demo.gif)

@@ -10,3 +10,6 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Cloned third-party finance repos
+vendor/

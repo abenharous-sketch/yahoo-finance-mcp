@@ -102,7 +102,8 @@ async def test_stdio_preserves_legacy_initialize_and_tool_schemas():
         tools = {tool["name"]: tool for tool in tools_response["result"]["tools"]}
 
         assert tools_response["id"] == 2
-        assert set(tools) == set(EXPECTED_TOOL_SCHEMAS)
+        # Legacy tools must be preserved unchanged; Finance Hub adds new ones.
+        assert set(EXPECTED_TOOL_SCHEMAS) <= set(tools)
 
         for tool_name, expected in EXPECTED_TOOL_SCHEMAS.items():
             schema = tools[tool_name]["inputSchema"]

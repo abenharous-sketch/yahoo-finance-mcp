@@ -1,5 +1,6 @@
 import json
 import re
+import sys
 from enum import Enum
 
 import pandas as pd
@@ -77,6 +78,16 @@ Available tools:
 - get_option_expiration_dates: Fetch the available options expiration dates for a given ticker symbol.
 - get_option_chain: Fetch the option chain for a given ticker symbol, expiration date, and option type.
 - get_recommendations: Get recommendations or upgrades/downgrades for a given ticker symbol from yahoo finance. You can also specify the number of months back to get upgrades/downgrades for, default is 12.
+
+Finance Hub tools (strategy research and calibration):
+- list_finance_tools, list_strategies, get_technical_snapshot
+- backtest_strategy, optimize_strategy, walk_forward_strategy, compare_strategies
+- rank_universe, correlation_matrix
+- get_crypto_ticker, get_crypto_order_book (ccxt, 100+ exchanges)
+- openbb_query (any OpenBB Platform route, optional)
+Recommended workflow to calibrate a strategy: compare_strategies -> optimize_strategy ->
+walk_forward_strategy (keep only "robust" verdicts) -> backtest_strategy with the
+recommended params, stops and vol_target.
 """,
 )
 
@@ -546,9 +557,15 @@ async def get_recommendations(ticker: str, recommendation_type: str, months_back
         return f"Error: getting recommendations for {ticker}: {e}"
 
 
+# --- Finance Hub: strategies, calibration, crypto (ccxt), OpenBB, factor ranking ---
+from finance_hub.mcp_tools import register as _register_finance_hub  # noqa: E402
+
+_register_finance_hub(yfinance_server)
+
+
 def main() -> None:
     # Initialize and run the server
-    print("Starting Yahoo Finance MCP server...")
+    print("Starting Yahoo Finance MCP server...", file=sys.stderr)
     yfinance_server.run(transport="stdio")
 
 

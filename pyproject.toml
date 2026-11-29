@@ -9,7 +9,10 @@ description = "MCP server implementation for yahoo finance integration"
 readme = "README.md"
 requires-python = ">=3.14.6"
 dependencies = [
+    "ccxt>=4.4",
     "mcp[cli]>=2.1.0,<3",
+    "starlette>=1.6.0",
+    "uvicorn>=0.40.0",
     "yfinance>=1.6.0,<2",
 ]
 
@@ -26,8 +29,10 @@ dev = [
 #: setup script entry point (server.py)
 [project.scripts]
 yahoo-finance-mcp = "server:main"
+finance-hub-dashboard = "finance_hub.dashboard.app:main"
 
 [project.optional-dependencies]
+openbb = ["openbb>=4.4"]
 dev = [
     "pre-commit>=3.6.0",
     "black>=24.2.0",
@@ -35,7 +40,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-only-include = ["server.py"]
+only-include = ["server.py", "finance_hub"]
 
 [tool.black]
 line-length = 100
