@@ -59,6 +59,15 @@ scripts/clone_finance_repos.sh all   # optionnel : code source des projets dans 
 
 Claude Code : `claude mcp add finance-hub -- uv --directory /CHEMIN/VERS/yahoo-finance-mcp run --extra openbb server.py`
 
+### Mettre à jour
+
+```powershell
+cd C:\Users\abenh\yahoo-finance-mcp
+git pull
+uv sync --extra openbb
+```
+Puis ouvrir une nouvelle session Claude (les serveurs MCP sont relancés au démarrage).
+
 ### Interface web
 
 ```bash
@@ -80,6 +89,9 @@ route), Outils GitHub 25k+.
 | `optimize_strategy` | Grid search des paramètres (objectif Sharpe/Sortino/Calmar/CAGR/rendement) |
 | `walk_forward_strategy` | Optimisation glissante + test hors-échantillon → efficacité WF, stabilité, verdict robust/fragile |
 | `compare_strategies` | Optimise et classe toutes les stratégies sur un actif |
+| `robustness_scan` | Walk-forward d'une même stratégie sur plusieurs actifs : vrai avantage ou coup de chance ? |
+| `backtest_rotation` | Rotation de portefeuille : chaque mois, détenir les N meilleurs actifs par momentum (cash si momentum < 0). Donne la détention actuelle |
+| `walk_forward_rotation` | Validation hors-échantillon de la rotation (lookback, skip, top N) |
 | `rank_universe` | Score multi-facteurs (momentum 3m/6m/12-1, Sharpe, vol, drawdown) |
 | `correlation_matrix` | Corrélations pour la diversification |
 | `get_crypto_ticker`, `get_crypto_order_book` | Données live de 100+ exchanges (ccxt) |
@@ -92,11 +104,17 @@ Sources de prix : `yahoo` (actions, ETF, indices, FX, `BTC-USD`), `crypto` (ccxt
 
 1. `compare_strategies` sur l'actif → quelles familles fonctionnent (tendance vs retour à la moyenne).
 2. `optimize_strategy` → meilleurs paramètres **in-sample** (attention au sur-apprentissage).
-3. `walk_forward_strategy` → ne garder que les verdicts **robust** (efficacité OOS/IS ≥ 0,5,
-   Sharpe OOS > 0) et des paramètres stables d'une fenêtre à l'autre.
-4. `backtest_strategy` avec les `recommended_params`, en ajoutant `stop_loss` / `vol_target`,
+3. `walk_forward_strategy` sur **10 ans**, avec les mêmes `stop_loss` / `vol_target` que tu
+   comptes utiliser (ils sont alors validés hors-échantillon). Verdicts :
+   - **robust** : efficacité OOS/IS ≥ 0,5, Sharpe OOS > 0 et ≥ buy & hold ;
+   - **robust but does not beat buy & hold** : tient hors-échantillon mais ne bat pas la simple détention ;
+   - **fragile (likely overfit)** : à rejeter.
+4. `robustness_scan` → la même règle doit être robuste sur la plupart des actifs, pas sur un seul.
+5. `backtest_strategy` avec les `recommended_params`, en ajoutant `stop_loss` / `vol_target`,
    puis lire le Monte Carlo (p5 du rendement, probabilité de perte).
-5. `rank_universe` + `correlation_matrix` pour choisir sur quels actifs l'appliquer.
+6. Alternative multi-actifs : `walk_forward_rotation` puis `backtest_rotation` sur un panier
+   (ex. `AAPL,MSFT,NVDA,AMZN,GOOGL,META,SPY,GLD,TLT,BTC-USD`) ; `rank_universe` et
+   `correlation_matrix` aident à composer le panier.
 
 Exemple de prompt : *« Compare les stratégies sur NVDA, fais un walk-forward de la meilleure,
 puis backteste les paramètres recommandés avec un stop à 8 % et une vol cible de 15 %. »*

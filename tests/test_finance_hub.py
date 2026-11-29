@@ -107,8 +107,52 @@ async def test_tools_registered():
 
     names = {t.name for t in await server.yfinance_server.list_tools()}
     for n in ["backtest_strategy", "optimize_strategy", "walk_forward_strategy", "rank_universe",
-              "get_crypto_ticker", "openbb_query", "list_finance_tools", "get_historical_stock_prices"]:
+              "get_crypto_ticker", "openbb_query", "list_finance_tools", "get_historical_stock_prices",
+              "robustness_scan", "backtest_rotation", "walk_forward_rotation"]:
         assert n in names
     out = await server.yfinance_server.call_tool("list_finance_tools", {"category": "crypto-data"})
     text = out.content[0].text
     assert json.loads(text)[0]["repo"] == "ccxt/ccxt"
+
+
+def _universe():
+    return {"UP": synthetic(seed=2, drift=0.002), "FLAT": synthetic(seed=3, drift=0.0),
+            "DOWN": synthetic(seed=4, drift=-0.002), "MID": synthetic(seed=5, drift=0.0008)}
+
+
+def test_rotation_picks_winner_and_weights_sum():
+    from finance_hub import rotation
+
+    px = rotation.closes(_universe())
+    w = rotation.weights(px, lookback=63, skip=0, top_n=1, abs_filter=True)
+    assert (w.sum(axis=1) <= 1 + 1e-9).all()
+    assert w["UP"].mean() > w["MID"].mean() > w["DOWN"].mean()
+    res = rotation.run(px, {"lookback": 63, "skip": 0, "top_n": 2})
+    assert res["metrics"]["sharpe"] > res["benchmark_equal_weight"]["sharpe"]
+    assert set(res["current_holdings"]) <= set(px.columns)
+
+
+def test_rotation_no_lookahead():
+    from finance_hub import rotation
+
+    px = rotation.closes(_universe())
+    a = rotation.run(px, {"lookback": 63, "skip": 0, "top_n": 2}, return_series=True)["returns"]
+    px2 = px.copy()
+    px2.iloc[-1] *= 3
+    b = rotation.run(px2, {"lookback": 63, "skip": 0, "top_n": 2}, return_series=True)["returns"]
+    pd.testing.assert_series_equal(a.iloc[:-1], b.iloc[:-1])
+
+
+def test_rotation_walk_forward():
+    from finance_hub import rotation
+
+    px = rotation.closes(_universe())
+    wf = rotation.walk_forward(px, {"lookback": [63, 126], "skip": [0], "top_n": [1, 2]}, folds=3)
+    assert len(wf["windows"]) == 3 and wf["verdict"]
+
+
+def test_walk_forward_with_stops_and_vol_target(df):
+    plain = bt.walk_forward(df, "sma_cross", folds=3)
+    risk = bt.walk_forward(df, "sma_cross", folds=3, stop_loss=0.05, vol_target=0.1)
+    assert risk["oos_metrics"]["volatility"] < plain["oos_metrics"]["volatility"]
+    assert "verdict" in risk

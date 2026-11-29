@@ -9,7 +9,7 @@ import pandas as pd
 
 from . import backtest as bt
 from . import catalog as cat
-from . import data, factors, indicators
+from . import data, factors, indicators, rotation
 from .strategies import DESCRIPTIONS, GRIDS
 
 
@@ -88,11 +88,7 @@ def walk_forward(symbol, strategy, grid=None, objective="sharpe", folds=5, train
     res = bt.walk_forward(df, strategy, _parse(grid), objective, int(folds), float(train_ratio),
                           **_cost_kw(kw))
     res["oos_equity"] = _series(res["oos_equity"])
-    eff = res["walk_forward_efficiency"]
-    res["verdict"] = (
-        "robust" if eff is not None and eff >= 0.5 and res["oos_metrics"]["sharpe"] > 0
-        else "fragile (likely overfit)"
-    )
+    res["settings"] = _cost_kw(kw)
     return {"symbol": symbol, **res}
 
 
@@ -149,3 +145,67 @@ def openbb(route: str, params=None) -> object:
     res = fn(**(_parse(params) or {}))
     df = res.to_df().reset_index()
     return json.loads(df.head(500).to_json(orient="records", date_format="iso"))
+
+
+def _universe(symbols, source, period, exchange):
+    frames, errors = {}, {}
+    for s in _symbols(symbols):
+        try:
+            frames[s] = load(s, source, period, "1d", exchange)
+        except Exception as e:
+            errors[s] = str(e)
+    if len(frames) < 2:
+        raise ValueError(f"Need at least 2 symbols with data (errors: {errors})")
+    return rotation.closes(frames), errors
+
+
+def _rot_fixed(rebalance, abs_filter, weighting) -> dict:
+    flag = abs_filter if isinstance(abs_filter, bool) else str(abs_filter).lower() in ("1", "true", "yes", "oui")
+    return {"rebalance": int(rebalance), "abs_filter": flag, "weighting": weighting}
+
+
+def rotation_backtest(symbols, params=None, source="yahoo", period="10y", exchange="binance",
+                      rebalance=21, abs_filter=True, weighting="equal", **kw) -> dict:
+    px, errors = _universe(symbols, source, period, exchange)
+    p = {**_rot_fixed(rebalance, abs_filter, weighting), **(_parse(params) or {})}
+    res = rotation.run(px, p, return_series=True, **_cost_kw(kw))
+    res.pop("returns")
+    res["equity"] = _series(res["equity"])
+    res["benchmark_equity"] = _series(res["benchmark_equity"])
+    res["errors"] = errors
+    return res
+
+
+def rotation_walk_forward(symbols, grid=None, objective="sharpe", folds=5, train_ratio=0.7,
+                          source="yahoo", period="10y", exchange="binance", rebalance=21,
+                          abs_filter=True, weighting="equal", **kw) -> dict:
+    px, errors = _universe(symbols, source, period, exchange)
+    res = rotation.walk_forward(px, _parse(grid), objective, int(folds), float(train_ratio),
+                                fixed=_rot_fixed(rebalance, abs_filter, weighting),
+                                **_cost_kw(kw))
+    res["oos_equity"] = _series(res["oos_equity"])
+    res["errors"] = errors
+    return res
+
+
+def robustness_scan(symbols, strategy, objective="sharpe", folds=5, source="yahoo",
+                    period="10y", exchange="binance", **kw) -> dict:
+    """Walk-forward the same strategy on every symbol: robust everywhere or only by luck?"""
+    rows = []
+    for s in _symbols(symbols):
+        try:
+            r = walk_forward(s, strategy, None, objective, folds, 0.7, source, period, "1d",
+                             exchange, **kw)
+            rows.append({"symbol": s, "verdict": r["verdict"],
+                         "oos_sharpe": r["oos_metrics"]["sharpe"],
+                         "bench_sharpe": r["oos_benchmark"]["sharpe"],
+                         "oos_cagr": r["oos_metrics"]["cagr"],
+                         "oos_max_dd": r["oos_metrics"]["max_drawdown"],
+                         "efficiency": r["walk_forward_efficiency"],
+                         "stability": r["param_stability"],
+                         "params": r["recommended_params"]})
+        except Exception as e:
+            rows.append({"symbol": s, "verdict": f"error: {e}"})
+    ok = [r for r in rows if str(r["verdict"]).startswith("robust")]
+    return {"strategy": strategy, "robust_count": len(ok), "total": len(rows),
+            "settings": _cost_kw(kw), "results": rows}

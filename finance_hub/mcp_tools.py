@@ -70,26 +70,93 @@ Warning: in-sample results overfit; confirm with walk_forward_strategy.""")
                                 objective: str = "sharpe", source: str = "yahoo",
                                 period: str = "5y", interval: str = "1d",
                                 exchange: str = "binance", top: int = 10,
-                                fee_bps: float = 10.0, slippage_bps: float = 5.0) -> str:
+                                fee_bps: float = 10.0, slippage_bps: float = 5.0,
+                                stop_loss: float | None = None,
+                                take_profit: float | None = None,
+                                vol_target: float | None = None) -> str:
         return _dump(svc.optimize, symbol, strategy, grid, objective, source, period, interval,
-                     exchange, top, fee_bps=fee_bps, slippage_bps=slippage_bps)
+                     exchange, top, fee_bps=fee_bps, slippage_bps=slippage_bps,
+                     stop_loss=stop_loss, take_profit=take_profit, vol_target=vol_target)
 
     @server.tool(name="walk_forward_strategy", description=f"""Robust calibration: rolling
 walk-forward. For each fold, optimise parameters on the training window then test them on
-the next unseen window. Returns per-fold params, out-of-sample metrics, walk-forward
-efficiency (OOS/IS, >0.5 is good), parameter stability, recommended params and a verdict.
+the next unseen window. Stops and volatility targeting are applied in BOTH the optimisation
+and the test, so they are validated out-of-sample too. Returns per-fold params,
+out-of-sample metrics vs buy & hold, walk-forward efficiency (OOS/IS, >0.5 is good),
+parameter stability, recommended params and a verdict.
 Args: symbol, strategy, grid (JSON, optional), objective, folds (default 5),
-train_ratio (default 0.7).{COMMON}""")
+train_ratio (default 0.7). Prefer period="10y" so each test window has enough trades.{COMMON}""")
     async def walk_forward_strategy(symbol: str, strategy: str, grid: str = "",
                                     objective: str = "sharpe", folds: int = 5,
                                     train_ratio: float = 0.7, source: str = "yahoo",
-                                    period: str = "5y", interval: str = "1d",
+                                    period: str = "10y", interval: str = "1d",
                                     exchange: str = "binance", fee_bps: float = 10.0,
-                                    slippage_bps: float = 5.0) -> str:
+                                    slippage_bps: float = 5.0, stop_loss: float | None = None,
+                                    take_profit: float | None = None,
+                                    vol_target: float | None = None) -> str:
         def go():
             r = svc.walk_forward(symbol, strategy, grid, objective, folds, train_ratio, source,
                                  period, interval, exchange, fee_bps=fee_bps,
-                                 slippage_bps=slippage_bps)
+                                 slippage_bps=slippage_bps, stop_loss=stop_loss,
+                                 take_profit=take_profit, vol_target=vol_target)
+            r.pop("oos_equity")
+            return r
+        return _dump(go)
+
+    @server.tool(name="robustness_scan", description=f"""Run the walk-forward of ONE strategy
+on MANY symbols to tell a real edge from luck: a rule that is "robust" on most assets is
+credible, one that only works on a single stock is probably noise.
+Args: symbols (comma-separated), strategy, objective, folds, period (default 10y),
+stop_loss, take_profit, vol_target, fee_bps, slippage_bps.{COMMON}""")
+    async def robustness_scan(symbols: str, strategy: str, objective: str = "sharpe",
+                              folds: int = 5, source: str = "yahoo", period: str = "10y",
+                              exchange: str = "binance", fee_bps: float = 10.0,
+                              slippage_bps: float = 5.0, stop_loss: float | None = None,
+                              take_profit: float | None = None,
+                              vol_target: float | None = None) -> str:
+        return _dump(svc.robustness_scan, symbols, strategy, objective, folds, source, period,
+                     exchange, fee_bps=fee_bps, slippage_bps=slippage_bps, stop_loss=stop_loss,
+                     take_profit=take_profit, vol_target=vol_target)
+
+    @server.tool(name="backtest_rotation", description="""Backtest a portfolio ROTATION
+(qlib-style cross-sectional momentum): every `rebalance` days hold the `top_n` assets of the
+universe ranked by momentum from `lookback` to `skip` days ago. With abs_filter, assets with
+negative momentum are replaced by cash. Returns metrics vs an equal-weight buy & hold of the
+universe, turnover, and CURRENT holdings (what the rule would hold today).
+Args: symbols (comma-separated, e.g. "AAPL,MSFT,NVDA,AMZN,GOOGL,META,SPY,GLD,TLT,BTC-USD"),
+params (JSON, e.g. '{"lookback":126,"skip":21,"top_n":3}'), period (default 10y),
+rebalance (days, default 21), abs_filter (default true), weighting ("equal"|"inverse_vol"),
+fee_bps, slippage_bps.""")
+    async def backtest_rotation(symbols: str, params: str = "", source: str = "yahoo",
+                                period: str = "10y", exchange: str = "binance",
+                                rebalance: int = 21, abs_filter: bool = True,
+                                weighting: str = "equal", fee_bps: float = 10.0,
+                                slippage_bps: float = 5.0) -> str:
+        def go():
+            r = svc.rotation_backtest(symbols, params, source, period, exchange, rebalance,
+                                      abs_filter, weighting, fee_bps=fee_bps,
+                                      slippage_bps=slippage_bps)
+            r.pop("equity"), r.pop("benchmark_equity")
+            return r
+        return _dump(go)
+
+    @server.tool(name="walk_forward_rotation", description="""Walk-forward validation of the
+portfolio rotation: on each fold, choose lookback/skip/top_n on the training window, then
+test on the next unseen window. Returns OOS metrics vs equal-weight universe, efficiency,
+stability, recommended params and a verdict.
+Args: symbols (comma-separated), grid (JSON, default
+{"lookback":[63,126,189,252],"skip":[0,21],"top_n":[1,2,3,5]}), objective, folds,
+period (default 10y), rebalance, abs_filter, weighting, fee_bps, slippage_bps.""")
+    async def walk_forward_rotation(symbols: str, grid: str = "", objective: str = "sharpe",
+                                    folds: int = 5, train_ratio: float = 0.7,
+                                    source: str = "yahoo", period: str = "10y",
+                                    exchange: str = "binance", rebalance: int = 21,
+                                    abs_filter: bool = True, weighting: str = "equal",
+                                    fee_bps: float = 10.0, slippage_bps: float = 5.0) -> str:
+        def go():
+            r = svc.rotation_walk_forward(symbols, grid, objective, folds, train_ratio, source,
+                                          period, exchange, rebalance, abs_filter, weighting,
+                                          fee_bps=fee_bps, slippage_bps=slippage_bps)
             r.pop("oos_equity")
             return r
         return _dump(go)

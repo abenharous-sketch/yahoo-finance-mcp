@@ -233,17 +233,28 @@ def walk_forward(
     ins = [w["in_sample"] for w in windows if w["in_sample"] is not None]
     is_mean = float(np.mean(ins)) if ins else 0.0
     distinct = {tuple(sorted(w["params"].items())) for w in windows}
+    eff = round(oos_m[objective] / is_mean, 3) if is_mean else None
     return {
         "strategy": strategy,
         "objective": objective,
         "windows": windows,
         "oos_metrics": oos_m,
         "oos_benchmark": bench,
-        "walk_forward_efficiency": round(oos_m[objective] / is_mean, 3) if is_mean else None,
+        "walk_forward_efficiency": eff,
+        "verdict": verdict(eff, oos_m, bench),
         "param_stability": round(1 - (len(distinct) - 1) / max(folds - 1, 1), 3),
         "recommended_params": windows[-1]["params"],
         "oos_equity": (1 + oos_rets).cumprod(),
     }
+
+
+def verdict(efficiency: float | None, oos: dict, benchmark: dict | None = None) -> str:
+    """Plain verdict on a walk-forward result."""
+    if efficiency is None or efficiency < 0.5 or oos["sharpe"] <= 0:
+        return "fragile (likely overfit)"
+    if benchmark and oos["sharpe"] < benchmark["sharpe"]:
+        return "robust but does not beat buy & hold on risk-adjusted basis"
+    return "robust"
 
 
 def monte_carlo(trade_returns: list[float], runs: int = 2000, seed: int = 7) -> dict:

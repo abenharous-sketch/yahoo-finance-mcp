@@ -82,12 +82,16 @@ Available tools:
 Finance Hub tools (strategy research and calibration):
 - list_finance_tools, list_strategies, get_technical_snapshot
 - backtest_strategy, optimize_strategy, walk_forward_strategy, compare_strategies
+- robustness_scan (same strategy walk-forwarded on many symbols)
+- backtest_rotation, walk_forward_rotation (top-N momentum portfolio rotation)
 - rank_universe, correlation_matrix
 - get_crypto_ticker, get_crypto_order_book (ccxt, 100+ exchanges)
 - openbb_query (any OpenBB Platform route, optional)
 Recommended workflow to calibrate a strategy: compare_strategies -> optimize_strategy ->
 walk_forward_strategy (keep only "robust" verdicts) -> backtest_strategy with the
-recommended params, stops and vol_target.
+recommended params, stops and vol_target. Pass stop_loss / vol_target to the walk-forward
+too so they are validated out-of-sample. Use robustness_scan to check the rule on many
+assets, and walk_forward_rotation for a multi-asset portfolio approach.
 """,
 )
 
