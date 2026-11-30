@@ -16,7 +16,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .. import catalog
-from . import labo, market, research
+from . import labo, live, market, research
 from . import openbb_src as ob
 from .common import jsonable
 
@@ -76,6 +76,8 @@ routes = [
     Route("/api/labo", endpoint(labo.run)),
     Route("/api/labo/walkforward", endpoint(labo.walk_forward)),
     Route("/api/labo/compare", endpoint(labo.compare_universes)),
+    Route("/api/live", endpoint(live.status)),
+    Route("/api/live/restart", endpoint(live.restart), methods=["POST"]),
     Route("/api/market", endpoint(market.overview)),
     Route("/api/macro", endpoint(market.macro)),
     Route("/api/screener", endpoint(market.screener)),

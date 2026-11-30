@@ -54,3 +54,19 @@ def test_committee_scores_quality_growth_stock():
     names = {p["name"]: p for p in c["personas"]}
     assert names["Warren Buffett"]["score"] >= 80 and names["Philip Fisher"]["signal"] == "achat"
     assert c["risk"]["sizing"]["stop_pct"] == 0.075 and c["consensus"] is not None
+
+
+def test_last_bar_is_not_a_fake_month_end():
+    px = _px(300)
+    I = labo._Ind(px, 126)
+    nxt = px.index[-1] + pd.offsets.BDay(1)
+    assert bool(I.month_end[-1]) == (nxt.month != px.index[-1].month)
+
+
+def test_forward_run_starts_invested_and_reports_plan():
+    px = _px()
+    P = labo._params({"top": 2, "qqq_filter": False, "near": 1.0})
+    I = labo._Ind(px, P["lookback"])
+    d0 = len(px) - 1
+    res = labo._run(I, ["AAA", "BBB", "CCC", "DDD"], P, d0, len(px), force_first=True, decide_last=True)
+    assert [p["action"] for p in res["planned"]].count("achat") >= 1 and res["positions"] == []

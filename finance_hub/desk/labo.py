@@ -70,7 +70,10 @@ class _Ind:
         self.cols = list(px.columns)
         self.qi = self.cols.index("QQQ")
         idx = px.index
-        self.month_end = np.r_[idx[1:].month != idx[:-1].month, True]
+        # last bar: month end only if the next weekday falls in a new month (otherwise a
+        # live test would rebalance every day on the latest close)
+        nxt = idx[-1] + pd.offsets.BDay(1)
+        self.month_end = np.r_[idx[1:].month != idx[:-1].month, nxt.month != idx[-1].month]
 
 
 def _rank(I: _Ind, d: int, syms: list[str], P: dict) -> list[dict]:
@@ -87,7 +90,12 @@ def _rank(I: _Ind, d: int, syms: list[str], P: dict) -> list[dict]:
     return out
 
 
-def _run(I: _Ind, syms: list[str], P: dict, d0: int, d1: int, record: bool = True) -> dict:
+def _run(I: _Ind, syms: list[str], P: dict, d0: int, d1: int, record: bool = True,
+         force_first: bool = False, decide_last: bool = False) -> dict:
+    """Daily simulation. Decisions taken on a close are filled at the next close.
+
+    force_first: take the first ranking decision on day d0 (forward tests start invested).
+    decide_last: also decide on the last day and report the orders planned for the next close."""
     n = len(I.cols)
     fee = P["fee_bps"] / 1e4
     cash, sh, peak, entry = P["capital"], np.zeros(n), np.zeros(n), {}
@@ -136,7 +144,7 @@ def _run(I: _Ind, syms: list[str], P: dict, d0: int, d1: int, record: bool = Tru
                 to_sell.add(j)
                 entry[j] = entry[j][:2] + (f"stop suiveur −{P['trail']:.0%}",)
         # monthly rebalance decision
-        if I.month_end[d] and d < d1 - 1:
+        if (I.month_end[d] or (force_first and k == 0)) and (d < d1 - 1 or decide_last):
             risk_off = P["qqq_filter"] and not (I.c[d, I.qi] > I.sma200[d, I.qi])
             ranked = [] if risk_off else [r for r in _rank(I, d, syms, P) if r["eligible"]][: P["top"]]
             want = {I.cols.index(r["sym"]) for r in ranked}
@@ -146,7 +154,14 @@ def _run(I: _Ind, syms: list[str], P: dict, d0: int, d1: int, record: bool = Tru
                     entry[j] = entry[j][:2] + ("feu QQQ rouge" if risk_off else "sort du classement",)
             pending = sorted(want)
     s = pd.Series(eq, index=I.px.index[d0:d1]).ffill()
-    return {"equity": s, "trades": trades}
+    last = I.c[d1 - 1]
+    positions = [{"sym": I.cols[j], "entry_date": entry[j][0], "entry": entry[j][1], "price": last[j],
+                  "ret": last[j] / entry[j][1] - 1, "value": sh[j] * last[j]}
+                 for j in range(n) if sh[j] > 0]
+    planned = [{"sym": I.cols[j], "action": "vente", "why": entry[j][2]} for j in sorted(to_sell) if sh[j] > 0]
+    planned += [{"sym": I.cols[j], "action": "achat", "why": "entre dans le classement"}
+                for j in (pending or []) if sh[j] == 0]
+    return {"equity": s, "trades": trades, "positions": positions, "planned": planned, "cash": cash}
 
 
 def _metrics(eq: pd.Series, trades: list | None = None) -> dict:
