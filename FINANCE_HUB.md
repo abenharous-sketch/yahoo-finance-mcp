@@ -142,3 +142,9 @@ Ou double-clic sur `scripts\Labo-Desk.bat` (un raccourci sur le Bureau marche au
 | Screener | classement multi-facteurs en rangs percentiles, poids réglables | méthode qlib |
 
 Tout tourne en local, sans clé API. Port modifiable avec `LABO_DESK_PORT`.
+
+### Sur le téléphone
+
+Double-clic sur `scripts\Labo-Desk-telephone.bat` : la fenêtre affiche l'adresse à ouvrir sur le téléphone
+(ex. `http://192.168.1.23:8800`, même Wi-Fi que le PC). Puis, dans le navigateur du téléphone,
+« Ajouter à l'écran d'accueil ». Nom affiché modifiable : `set LABO_DESK_NAME=Mon Labo` avant le lancement.
