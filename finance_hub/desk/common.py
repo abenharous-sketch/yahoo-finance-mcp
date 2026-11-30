@@ -101,20 +101,35 @@ def safe(fn, default=None):
         return default
 
 
-@ttl_cache(900)
-def closes(symbols: tuple[str, ...], period: str = "5y") -> pd.DataFrame:
-    """Adjusted daily closes for several symbols (one batched download)."""
+@ttl_cache(300)
+def _download(symbols: tuple[str, ...], period: str) -> pd.DataFrame:
     import yfinance as yf
 
     syms = [norm(s) for s in symbols]
     raw = yf.download(syms, period=period, interval="1d", auto_adjust=True, progress=False,
                       group_by="column", threads=True)
-    if raw is None or raw.empty:
+    return raw if raw is not None else pd.DataFrame()
+
+
+def _field(symbols: tuple[str, ...], period: str, field: str) -> pd.DataFrame:
+    raw = _download(symbols, period)
+    if raw.empty:
         return pd.DataFrame()
-    px = raw["Close"] if isinstance(raw.columns, pd.MultiIndex) else raw[["Close"]].rename(columns={"Close": syms[0]})
+    syms = [norm(s) for s in symbols]
+    px = raw[field] if isinstance(raw.columns, pd.MultiIndex) else raw[[field]].rename(columns={field: syms[0]})
+    px = px.copy()
     px.index = pd.to_datetime(px.index).tz_localize(None) if getattr(px.index, "tz", None) else pd.to_datetime(px.index)
-    rename = {n: s for n, s in zip(syms, symbols)}
-    return px.rename(columns=rename).sort_index()
+    return px.rename(columns=dict(zip(syms, symbols))).sort_index()
+
+
+def closes(symbols: tuple[str, ...], period: str = "5y") -> pd.DataFrame:
+    """Adjusted daily closes for several symbols (one batched download, cached 5 min)."""
+    return _field(symbols, period, "Close")
+
+
+def opens(symbols: tuple[str, ...], period: str = "5y") -> pd.DataFrame:
+    """Adjusted daily opens, same download as closes()."""
+    return _field(symbols, period, "Open")
 
 
 @ttl_cache(900)

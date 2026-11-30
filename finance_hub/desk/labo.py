@@ -61,9 +61,11 @@ def _prices(syms: tuple[str, ...]) -> pd.DataFrame:
 
 
 class _Ind:
-    def __init__(self, px: pd.DataFrame, lookback: int):
+    def __init__(self, px: pd.DataFrame, lookback: int, po: pd.DataFrame | None = None):
         self.px = px
         self.c = px.to_numpy(dtype=float)
+        # fill prices: next-session open when known (what a person can really get), else close
+        self.f = self.c if po is None else po.reindex(index=px.index, columns=px.columns).to_numpy(dtype=float)
         self.sma200 = px.rolling(200, min_periods=200).mean().to_numpy()
         self.hi252 = px.rolling(252, min_periods=120).max().to_numpy()
         self.mom = (px / px.shift(lookback) - 1).to_numpy()
@@ -103,31 +105,32 @@ def _run(I: _Ind, syms: list[str], P: dict, d0: int, d1: int, record: bool = Tru
     to_sell: set[int] = set()
     for k, d in enumerate(range(d0, d1)):
         c = I.c[d]
-        # execute yesterday's decisions at today's close
+        fp = np.where(np.isfinite(I.f[d]), I.f[d], c)  # fill price for orders decided yesterday
+        # execute yesterday's decisions (at today's open when available, else close)
         for j in list(to_sell):
-            if sh[j] > 0 and np.isfinite(c[j]):
-                val = sh[j] * c[j]
+            if sh[j] > 0 and np.isfinite(fp[j]):
+                val = sh[j] * fp[j]
                 cash += val * (1 - fee)
                 e = entry.pop(j)
                 if record:
                     trades.append({"sym": I.cols[j], "entry_date": e[0], "exit_date": str(I.px.index[d].date()),
-                                   "entry": e[1], "exit": c[j], "ret": c[j] / e[1] - 1, "why": e[2]})
+                                   "entry": e[1], "exit": fp[j], "ret": fp[j] / e[1] - 1, "why": e[2]})
                 sh[j] = 0
         to_sell.clear()
         if pending is not None:
             held = [j for j in range(n) if sh[j] > 0]
-            new = [j for j in pending if sh[j] == 0 and np.isfinite(c[j])]
+            new = [j for j in pending if sh[j] == 0 and np.isfinite(fp[j])]
             if new:
-                equity = cash + float(np.nansum(sh * np.nan_to_num(c)))
+                equity = cash + float(np.nansum(sh * np.nan_to_num(fp)))
                 slot = equity / max(P["top"], 1)
                 each = min(slot, cash / len(new)) if cash > 0 else 0
                 for j in new:
                     if each <= 1:
                         break
-                    sh[j] = each * (1 - fee) / c[j]
+                    sh[j] = each * (1 - fee) / fp[j]
                     cash -= each
-                    peak[j] = c[j]
-                    entry[j] = (str(I.px.index[d].date()), c[j], "")
+                    peak[j] = fp[j]
+                    entry[j] = (str(I.px.index[d].date()), fp[j], "")
             pending = None
             _ = held
         equity = cash + float(np.nansum(sh * np.nan_to_num(c)))

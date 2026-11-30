@@ -4,7 +4,8 @@ look normal over the same number of sessions.
 
 Stateless: the only stored thing is the test configuration (start date, universe,
 capital). Results are recomputed from prices, so they cannot drift or be edited.
-Decisions are taken on a close and filled at the next close (same rule as the backtests).
+Decisions are taken on a close and filled at the next session's OPEN, as a person would do it
+(the past expectations use the same rule, so the comparison stays fair).
 """
 
 from __future__ import annotations
@@ -94,21 +95,22 @@ def _run_repli(I: labo._Ind, R: _Repli, syms: list[str], P: dict, d0: int, d1: i
     pending: list[int] = []
     for k, d in enumerate(range(d0, d1)):
         c = I.c[d]
+        fp = np.where(np.isfinite(I.f[d]), I.f[d], c)
         for j, why in list(to_sell.items()):
-            if j in pos and np.isfinite(c[j]):
+            if j in pos and np.isfinite(fp[j]):
                 p = pos.pop(j)
-                cash += p["sh"] * c[j] * (1 - fee)
+                cash += p["sh"] * fp[j] * (1 - fee)
                 trades.append({"sym": I.cols[j], "entry_date": p["date"], "exit_date": str(I.px.index[d].date()),
-                               "entry": p["px"], "exit": c[j], "ret": c[j] / p["px"] - 1, "why": why})
+                               "entry": p["px"], "exit": fp[j], "ret": fp[j] / p["px"] - 1, "why": why})
         to_sell = {}
-        equity = cash + sum(p["sh"] * c[j] for j, p in pos.items())
+        equity = cash + sum(p["sh"] * fp[j] for j, p in pos.items())
         for j in pending:
-            if j in pos or not np.isfinite(c[j]) or len(pos) >= P["max_pos"]:
+            if j in pos or not np.isfinite(fp[j]) or len(pos) >= P["max_pos"]:
                 continue
             value = min(equity * P["risk"] / P["stop"], equity / P["max_pos"], cash)
             if value < 1:
                 break
-            pos[j] = {"sh": value * (1 - fee) / c[j], "px": c[j], "date": str(I.px.index[d].date()), "days": 0}
+            pos[j] = {"sh": value * (1 - fee) / fp[j], "px": fp[j], "date": str(I.px.index[d].date()), "days": 0}
             cash -= value
         pending = []
         eq[k] = cash + sum(p["sh"] * c[j] for j, p in pos.items())
@@ -168,6 +170,7 @@ def _verdict(ret: float | None, exp: dict, started: bool) -> str:
 def _compute(start: str, universe: str, capital: float) -> dict:
     name, syms = labo.universe_symbols(universe)
     px = closes_live(tuple(syms))
+    po = opens_live(tuple(syms))
     syms = [s for s in syms if s in px.columns and px[s].notna().sum() > 260]
     idx = px.index
     start_ts = pd.Timestamp(start)
@@ -198,11 +201,11 @@ def _compute(start: str, universe: str, capital: float) -> dict:
     for key, label, over in MOMENTUM:
         P = labo._params({**over, "capital": capital})
         P["trail"] = over.get("trail", 0.0)
-        I = inds.setdefault(P["lookback"], labo._Ind(px, P["lookback"]))
+        I = inds.setdefault(P["lookback"], labo._Ind(px, P["lookback"], po))
         live_res = labo._run(I, syms, P, s0, N, force_first=True, decide_last=True)
         hist_res = labo._run(I, syms, P, h0, s0 + 1, record=False)
         add(key, label, "momentum", live_res, hist_res)
-    I = inds.setdefault(126, labo._Ind(px, 126))
+    I = inds.setdefault(126, labo._Ind(px, 126, po))
     R = _Repli(I)
     for key, label, over in REPLI:
         P = {**REPLI_DEFAULTS, **over, "capital": capital}
@@ -211,7 +214,7 @@ def _compute(start: str, universe: str, capital: float) -> dict:
     # references: QQQ kept, and the whole universe in equal parts, bought at the first fill
     def hold(cols_):
         sub = px[cols_].iloc[s0:N]
-        base = sub.iloc[min(1, len(sub) - 1)]
+        base = po[cols_].iloc[s0 + 1] if N - 1 > s0 else sub.iloc[0]
         rel = (sub / base).mean(axis=1)
         rel.iloc[0] = 1.0
         return rel * capital
@@ -234,6 +237,12 @@ def _compute(start: str, universe: str, capital: float) -> dict:
         "qqq_above_sma200": bool(inds[126].c[N - 1, inds[126].qi] > inds[126].sma200[N - 1, inds[126].qi]),
         "rows": rows, "symbols": syms,
     }
+
+
+def opens_live(syms: tuple[str, ...]) -> pd.DataFrame:
+    from .common import opens
+
+    return opens(tuple(sorted(set(syms) | {"QQQ"})), "10y")
 
 
 @ttl_cache(300)

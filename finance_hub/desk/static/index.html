@@ -433,12 +433,12 @@ async function loadLive(){const b=$("#lv-body");if(!b.innerHTML.includes("lv-tab
 function renderLive(r){const C=r.config,st=r.started,H=r.horizon;
   const pill=v=>{const c=v==="mieux que d'habitude"?"good":v==="pire que d'habitude"?"bad":v==="dans la norme"?"warn":"";return `<span class="pill ${c}" style="${c?"":"color:var(--mute)"}">${esc(v)}</span>`;};
   let h=`<div class="grid"><div class="card c12"><h2>Test en direct · ${esc(C.universe_name)} <small>argent fictif : ${nf(C.capital,0)} $ par stratégie</small></h2>
-    <div class="kpis"><div class="kpi"><span>Début du test</span><b>${esc(C.start)}</b><small>décision sur la clôture du ${esc(r.decision_day)}</small></div>
+    <div class="kpis"><div class="kpi"><span>Début du test</span><b>${esc(C.start)}</b><small>décision sur la clôture du ${esc(r.decision_day)}, achat à l'ouverture suivante</small></div>
       <div class="kpi"><span>Séances écoulées</span><b>${r.sessions}</b><small>objectif : 10 (2 semaines)</small></div>
       <div class="kpi"><span>Derniers cours</span><b>${esc(r.last_date)}</b><small>${r.live_bar?"séance en cours, chiffres provisoires":"clôture"}</small></div>
       <div class="kpi"><span>Feu QQQ</span><b class="${r.qqq_above_sma200?"pos":"neg"}">${r.qqq_above_sma200?"vert":"rouge"}</b><small>Nasdaq vs moyenne 200 j</small></div></div>
-    ${!st?`<div class="banner warn" style="margin-top:12px">Le test démarre à la séance du <b>${esc(C.start)}</b>. Les ordres prévus ci-dessous seront exécutés, en fictif, au <b>cours de clôture</b> (22 h heure de Paris). Les premiers résultats apparaîtront ensuite.</div>`:""}
-    ${r.live_bar?`<div class="banner warn" style="margin-top:12px">Séance en cours : les résultats bougent jusqu'à la clôture de 22 h. Les décisions définitives sont prises sur la clôture.</div>`:""}</div>
+    ${!st?`<div class="banner warn" style="margin-top:12px">Le test démarre à la séance du <b>${esc(C.start)}</b>. Les ordres prévus ci-dessous seront exécutés, en fictif, au <b>prix d'ouverture</b> (15 h 30 Paris, 16 h 30 Israël), exactement comme si tu les passais toi-même à l'ouverture. La page se met à jour toute seule ensuite.</div>`:""}
+    ${r.live_bar?`<div class="banner warn" style="margin-top:12px">Séance en cours : achats faits au prix d'ouverture, valeurs au cours actuel. Les ordres de la colonne « Prochaine ouverture » sont provisoires jusqu'à la clôture (22 h Paris, 23 h Israël).</div>`:""}</div>
   <div class="card c12"><h2>Classement <small>${st?`attendu = ce que le passé de chaque stratégie rendait normal sur ${H} séance(s)`:"attendu sur 2 semaines (10 séances) d'après le passé"}</small></h2>`+
   table([{t:"#",f:r=>"",l:1},{t:"Stratégie",f:x=>`<b>${esc(x.name)}</b>`,l:1},
     {t:st?"Depuis le début":"Résultat",f:x=>st?pc(x.ret,2):`<span class="mute">—</span>`},
@@ -448,13 +448,13 @@ function renderLive(r){const C=r.config,st=r.started,H=r.horizon;
     {t:"Fourchette habituelle",f:x=>x.expected&&x.expected.p10!=null?`${pct(x.expected.p10,1)} → ${pct(x.expected.p90,1)}`:"—"},
     {t:"Verdict",f:x=>pill(x.verdict),l:1},
     {t:"Lignes",f:x=>x.positions.length},{t:"Trades",f:x=>x.trades.length},
-    {t:"Prochaine clôture",f:x=>x.planned.length?x.planned.map(p=>`<span class="${p.action==="achat"?"pos":"neg"}">${p.action} ${esc(p.sym)}</span>`).join(", "):`<span class="mute">rien</span>`,l:1}],
+    {t:"Prochaine ouverture",f:x=>x.planned.length?x.planned.map(p=>`<span class="${p.action==="achat"?"pos":"neg"}">${p.action} ${esc(p.sym)}</span>`).join(", "):`<span class="mute">rien</span>`,l:1}],
     r.rows.map((x,i)=>Object.assign({i},x)),{cls:"lv-table",h:4000})+
   `<p class="note">« Attendu au prorata » : le rendement annuel de la stratégie sur les 5 ans avant le test, ramené au nombre de séances écoulées. « Fourchette habituelle » : 8 périodes sur 10 de même durée dans le passé ont fini entre ces deux bornes. Hors fourchette = comportement inhabituel. Sur 2 semaines, le hasard pèse beaucoup : un écart ne prouve rien à lui seul.</p></div>`;
   if(st){h+=`<div class="card c12"><h2>Évolution depuis le début</h2><div class="chartbox"><canvas id="ch-live"></canvas></div></div>`;}
   h+=`<div class="card c12"><h2>Détail par stratégie</h2>`+r.rows.map(x=>`<details class="persona"><summary><b style="min-width:260px">${esc(x.name)}</b><span class="small mute">${x.positions.length} ligne(s) · ${x.trades.length} trade(s) · liquidités ${nf(x.cash,0)} $</span></summary>
     <div style="margin:8px 0 0 12px">${x.positions.length?table([{t:"Ligne",f:p=>`<a href="#" data-open="${esc(p.sym)}">${esc(p.sym)}</a>`,l:1},{t:"Achetée le",f:p=>esc(p.entry_date)},{t:"Prix d'achat",f:p=>nf(p.entry)},{t:"Cours",f:p=>nf(p.price)},{t:"Résultat",f:p=>pc(p.ret)},{t:"Valeur",f:p=>nf(p.value,0)+" $"}],x.positions):`<p class="small mute">Aucune ligne détenue.</p>`}
-    ${x.planned.length?`<p class="small"><b>À la prochaine clôture :</b> ${x.planned.map(p=>`${p.action} ${esc(p.sym)} (${esc(p.why)})`).join(" · ")}</p>`:""}
+    ${x.planned.length?`<p class="small"><b>À la prochaine ouverture :</b> ${x.planned.map(p=>`${p.action} ${esc(p.sym)} (${esc(p.why)})`).join(" · ")}</p>`:""}
     ${x.trades.length?table([{t:"Ligne",k:"sym",l:1},{t:"Entrée",k:"entry_date"},{t:"Sortie",k:"exit_date"},{t:"Résultat",f:t=>pc(t.ret)},{t:"Raison",f:t=>esc(t.why),l:1}],x.trades):""}</div></details>`).join("")+`</div></div>`;
   $("#lv-body").innerHTML=h;
   document.querySelectorAll("#lv-body .lv-table tbody tr").forEach((tr,i)=>{tr.firstChild.textContent=i+1;});
